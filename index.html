@@ -471,7 +471,7 @@ async function loadOutline(){chap=[];chapTop=[];
 const chapOf=p=>{let r=null;for(const c of chapTop)if(c.p<=p)r=c;return r};
 
 // ---------- page elements ----------
-function fitRect(o){const W=stage.clientWidth,H=stage.clientHeight,[a,b]=safe(),pt=a+30,pb=b+34,uw=W-6,uh=Math.max(100,H-pt-pb),k=Math.min(uw/o.w,uh/o.h),w=o.w*k,h=o.h*k;
+function fitRect(o){const W=stage.clientWidth,H=stage.clientHeight,[a,b]=safe(),pt=0,pb=0,uw=W,uh=Math.max(100,H-pt-pb),k=Math.min(uw/o.w,uh/o.h),w=o.w*k,h=o.h*k;
  return{x:(W-w)/2,y:pt+(uh-h)/2,w,h,k}}
 function getEl(n){let o=cache.get(n);if(o)return o;
  const el=document.createElement('div');el.className='pg';
@@ -566,6 +566,67 @@ function rollDraw(topC,botC,t,rc){
    const l=2*f+full-W;x.globalAlpha=.6;x.fillStyle=bg;x.fillRect(l,0,len,H);x.globalAlpha=1;
    x.fillStyle='rgba(0,0,0,.06)';x.fillRect(l,0,len,H)}}}
 function curlDraw(topC,botC,t,rc,fy,mode){
+ const W=cc.width,H=cc.height,x=cc.getContext('2d'),
+  bg=getComputedStyle(document.body).getPropertyValue('--bg').trim()||'#fff';
+ x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.clearRect(0,0,W,H);
+ x.fillStyle=bg;x.fillRect(0,0,W,H);x.drawImage(botC,0,0);
+ if(t<=.003){x.drawImage(topC,0,0);return}
+ if(t>=.998)return;
+ const xl=rc.x*D,xr=(rc.x+rc.w)*D,yt=rc.y*D,yb=(rc.y+rc.h)*D,w=xr-xl,h=yb-yt,
+  top=mode=='top',bt=mode=='bot',
+  ph=mode=='mid'?0:Math.max(.15,Math.min(1.15,.62+(top?1:-1)*(fy||0)*D/h*.9)),
+  nx=Math.cos(ph),ny=top?-Math.sin(ph):bt?Math.sin(ph):0,tx=-ny,ty=nx,
+  Ay=bt?yb:yt,al=xr*nx+Ay*ny,
+  E=Math.abs(nx)*w+Math.abs(ny)*h,Rm=Math.max(w*.04,24*D),
+  L=t*(2*E+3*Rm),R=Math.max(1,Math.min(Rm,L*.25)),PR=Math.PI*R,
+  q=al-(L+PR)/2,B=4*(W+H),smax=al-q;
+ const hp=(pos,sd)=>{const ox=nx*pos,oy=ny*pos;x.beginPath();x.moveTo(ox+tx*B,oy+ty*B);x.lineTo(ox-tx*B,oy-ty*B);
+  x.lineTo(ox-tx*B+sd*nx*B,oy-ty*B+sd*ny*B);x.lineTo(ox+tx*B+sd*nx*B,oy+ty*B+sd*ny*B);x.closePath()};
+ const rect4=[[xl,yt],[xr,yt],[xr,yb],[xl,yb]];
+ /* flat part of the page */
+ x.save();hp(q,-1);x.clip();x.drawImage(topC,0,0);x.restore();
+ /* shadow cast by the roll on the page underneath */
+ const gw=Math.max(w*.09,R*2.2),ue=q+R;
+ x.save();hp(ue,1);x.clip();x.beginPath();x.rect(xl,yt,w,h);x.clip();
+ const g1=x.createLinearGradient(nx*ue,ny*ue,nx*(ue+gw),ny*(ue+gw));
+ g1.addColorStop(0,'rgba(0,0,0,.34)');g1.addColorStop(.4,'rgba(0,0,0,.12)');g1.addColorStop(1,'rgba(0,0,0,0)');
+ x.fillStyle=g1;x.fillRect(0,0,W,H);x.restore();
+ /* the rolled (cylinder) part: thin strips along the fold */
+ const wf=s=>s<=PR?R*Math.sin(s/R):PR-s,st=Math.max(2,3*D);
+ const strip=(s0,s1,back)=>{
+  const w0=wf(s0),w1=wf(s1),c=(w1-w0)/(s1-s0);
+  if(Math.abs(c)<.03)return;
+  const dk=q+w0-c*(q+s0),u0=q+w0,u1=q+w1,lo=Math.min(u0,u1)-.7,hi=Math.max(u0,u1)+.7,k1=c-1;
+  x.save();
+  x.beginPath();x.moveTo(nx*lo+tx*B,ny*lo+ty*B);x.lineTo(nx*lo-tx*B,ny*lo-ty*B);x.lineTo(nx*hi-tx*B,ny*hi-ty*B);x.lineTo(nx*hi+tx*B,ny*hi+ty*B);x.closePath();x.clip();
+  x.beginPath();rect4.forEach((p,i)=>{const dt=p[0]*nx+p[1]*ny,X=p[0]+(k1*dt+dk)*nx,Y=p[1]+(k1*dt+dk)*ny;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.closePath();x.clip();
+  x.setTransform(1+k1*nx*nx,k1*nx*ny,k1*nx*ny,1+k1*ny*ny,dk*nx,dk*ny);x.drawImage(topC,0,0);x.setTransform(1,0,0,1,0,0);
+  const th=(s0+s1)/2/R;
+  if(!back){const qq=th/(Math.PI/2),hl=Math.exp(-Math.pow((qq-.55)/.16,2))*.22;
+   x.fillStyle='rgba(0,0,0,'+(.03+.4*Math.pow(qq,2.4)).toFixed(3)+')';x.fillRect(0,0,W,H);
+   if(hl>.01){x.fillStyle='rgba(255,255,255,'+hl.toFixed(3)+')';x.fillRect(0,0,W,H)}}
+  else{const qq=Math.min(1,(th-Math.PI/2)/(Math.PI/2));
+   x.globalAlpha=.6;x.fillStyle=bg;x.fillRect(0,0,W,H);x.globalAlpha=1;
+   x.fillStyle='rgba(0,0,0,'+(.02+.2*(1-qq)).toFixed(3)+')';x.fillRect(0,0,W,H)}
+  x.restore()};
+ const f1=Math.min(PR/2,smax),f2=Math.min(PR,smax);
+ for(let s=0;s<f1;s+=st)strip(s,Math.min(s+st,f1),false);
+ for(let s=PR/2;s<f2;s+=st)strip(s,Math.min(s+st,f2),true);
+ /* flat back of the turned-over part (mirrored faint text + soft shadow) */
+ if(smax>PR+.5){
+  const k=2*q+PR,a=1-2*nx*nx,b=-2*nx*ny,d=1-2*ny*ny,e=k*nx,f=k*ny,
+   poly=rect4.map(p=>[a*p[0]+b*p[1]+e,b*p[0]+d*p[1]+f]),
+   pth=()=>{x.beginPath();poly.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath()};
+  x.save();hp(q,-1);x.clip();x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=14*D;x.fillStyle=bg;pth();x.fill();x.restore();
+  x.save();hp(q,-1);x.clip();pth();x.clip();
+  x.fillStyle=bg;x.fillRect(0,0,W,H);
+  x.save();x.setTransform(a,b,b,d,e,f);x.globalAlpha=.2;x.drawImage(topC,0,0);x.restore();
+  const RR=Math.max(w*.12,60*D),g2=x.createLinearGradient(nx*q,ny*q,nx*(q-RR),ny*(q-RR));
+  g2.addColorStop(0,'rgba(0,0,0,.28)');g2.addColorStop(.25,'rgba(0,0,0,.07)');g2.addColorStop(.5,'rgba(255,255,255,.08)');g2.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=g2;x.fillRect(0,0,W,H);x.restore()}
+}
+function curlDrawOld(topC,botC,t,rc,fy,mode){
+
  if(mode=='mid'){rollDraw(topC,botC,t,rc);return}
  const at=mode=='top',W=cc.width,H=cc.height,x=cc.getContext('2d');
  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.clearRect(0,0,W,H);
@@ -731,11 +792,17 @@ let sd=null,sblock=false;
 cbt.onclick=()=>{if(!sblock)tog('toc')};
 cbt.addEventListener('pointerdown',e=>{if(!doc)return;
  sd={x0:e.clientX,f0:doc.numPages>1?(page-1)/(doc.numPages-1):0,on:false,id:e.pointerId,p:page}});
-cbt.addEventListener('pointermove',e=>{if(!sd||!doc)return;const dx=e.clientX-sd.x0;
- if(!sd.on){if(Math.abs(dx)<8)return;sd.on=true;drag=true;try{cbt.setPointerCapture(sd.id)}catch(er){}document.body.classList.add('scrubbing')}
- const N=doc.numPages,W=Math.max(120,Math.min(innerWidth*.92,460)-40),f=Math.max(0,Math.min(1,sd.f0+dx/W)),p=Math.round(1+f*(N-1));sd.p=p;
- const t='Page '+p+' of '+N;$('ctx').textContent=t;$('ctx2').textContent=t;
- cbt.style.setProperty('--rw',(100-f*100)+'%')});
+let sT=0,sF=0,sRaf=0,sLast=-1;
+function sTick(){sRaf=0;if(!sd||!doc)return;
+ sF+=(sT-sF)*.3;if(Math.abs(sT-sF)<.0004)sF=sT;
+ cbt.style.setProperty('--rw',(100-sF*100)+'%');
+ if(sF!==sT)sRaf=requestAnimationFrame(sTick)}
+cbt.addEventListener('pointermove',e=>{if(!sd||!doc)return;let dx=e.clientX-sd.x0;
+ if(!sd.on){if(Math.abs(dx)<8)return;sd.on=true;drag=true;sd.x0+=dx>0?8:-8;dx=e.clientX-sd.x0;sF=sd.f0;sLast=-1;try{cbt.setPointerCapture(sd.id)}catch(er){}document.body.classList.add('scrubbing')}
+ const N=doc.numPages,W=Math.max(120,Math.min(innerWidth*.92,460)-40);
+ sT=Math.max(0,Math.min(1,sd.f0+dx/W));const p=Math.round(1+sT*(N-1));sd.p=p;
+ if(p!==sLast){sLast=p;const t='Page '+p+' of '+N;$('ctx').textContent=t;$('ctx2').textContent=t;if(navigator.vibrate)navigator.vibrate(4)}
+ if(!sRaf)sRaf=requestAnimationFrame(sTick)});
 function sEnd(){if(!sd)return;const was=sd.on,p=sd.p;sd=null;if(!was)return;
  sblock=true;setTimeout(()=>sblock=false,150);drag=false;document.body.classList.remove('scrubbing');show(p);
  setTimeout(()=>{if(doc)pageChanged()},450)}
